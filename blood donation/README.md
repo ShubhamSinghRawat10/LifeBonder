@@ -1,240 +1,212 @@
-# Blood Donation Website
+# LifeBonder Blood Donation App
 
-A full-stack blood donation platform built with React, Vite, Express, and MongoDB. The project helps donors register, allows users to search for matching blood donors by location and blood group, and supports map-based discovery for faster local outreach during urgent situations.
+A full-stack blood donation application for donor registration, location-aware search, and private requests to opted-in donors. It uses a React/Vite frontend, an Express API, and MongoDB through Mongoose.
 
-## Overview
+## What is implemented
 
-This project combines:
+- Responsive React pages for home, donor registration, donor search, sign-in, dashboard, and about.
+- Donor registration with name, email, phone (optional unless phone sharing is selected), age, blood group, state, city, and optional browser geolocation.
+- Separate consent to appear in the donor directory and opt-in consent for showing a phone number.
+- Account registration and sign-in; a donor profile is linked to the signed-in account.
+- Donor controls for editing contact/city details, availability, phone sharing, private-request consent, and removing the donor listing.
+- Search by state, city, and blood group. Search can submit the requester's current coordinates to sort results by distance.
+- Contact dialog for opted-in donor phone numbers, with Call and Copy Number actions.
+- Private blood requests to an individually selected donor who has opted in to receive them; recipient details do not appear in public search.
+- Requester history and donor inbox with accept/decline/cancel status actions. The inbox refreshes every 30 seconds while the dashboard is open.
+- MongoDB TTL index configured to expire request records after 90 days.
+- JWT-backed account registration and sign-in API.
+- MongoDB 2dsphere index for donor proximity search.
+- Home-page Leaflet coverage map using illustrative sample data.
+- CORS configuration, basic security response headers, JSON body size limit, request rate limits, and privacy-focused donor serialization.
+- Backend unit tests for donor serialization/model privacy and rate limiting.
 
-- A modern React frontend for donor registration, donor search, sign-in, and informational pages
-- An Express + MongoDB backend for authentication and donor data management
-- Geolocation-aware donor search with optional Google Maps integration
-- A preserved `legacy/` frontend folder containing earlier static HTML/CSS/JS pages
+## Current limitations
 
-The current experience is especially focused on Indian states and cities, with a searchable donor flow and map-based visibility for nearby matches.
+The core donor and request workflows are implemented. This is not a hospital coordination or clinical decision system, and the following integrations remain future work.
 
-## Features
+- There is no SMS/email delivery, chat, or Socket.IO connection. Private inbox updates use periodic polling rather than instant push notifications.
+- Email ownership is not verified by an email provider. Account sign-in controls access to the app, but do not treat it as proof of a verified email address.
+- Full account deletion, email verification, and donor consent/audit history are not implemented.
+- The home coverage map uses sample locations; it is not a live map of registered donors. Current search results do not expose individual donor coordinates.
+- The GoogleDonorMap component exists in the source tree but is not part of the current search flow.
+- The project does not verify donor eligibility, blood compatibility, hospital stock, or clinical urgency. Users should confirm details with a licensed hospital or blood bank.
 
-- Responsive landing page with project mission, coverage view, and quick donor search
-- Donor registration form with validation for age, phone number, and blood group details
-- Search donors by state, city, blood group, and distance
-- Use browser geolocation to find and highlight the nearest donor
-- Google Maps donor view when a valid API key is configured
-- OpenStreetMap/Leaflet-powered coverage map on the homepage
-- Sign-in flow connected to JWT-based backend endpoints
-- MongoDB geospatial search using a `2dsphere` index
-- Mock donor fallback on the search page if the backend is unavailable during frontend development
+## Privacy and security behavior
 
-## Privacy behavior
+- Donor registration is rejected unless the donor consents to public directory listing.
+- Public donor results use an allowlist: name, blood group, state, city, and availability. Phone is added only to POST search responses when the donor opted in to sharing. GET search does not include phone.
+- Donor email, age, and exact coordinates are not included in public search results. Exact donor coordinates may be stored for distance sorting and are never returned to searchers.
+- Requester coordinates are sent only in a POST search body and are not stored by the application.
+- Blood-request records are visible only to the signed-in requester and the specifically selected donor account. Request records expire through a MongoDB TTL index after 90 days.
+- Donors must separately opt in to receive private requests. Turning that option off cancels pending requests.
+- If phone sharing is not selected, the registration handler removes the phone before saving.
+- The API does not echo donor registration fields in its success response. Error logging avoids request bodies and donor details.
+- Rate limiting is in-memory and per process; it resets on restart and is not a distributed production rate limiter.
+- These safeguards are not a security audit or certification. Before production use, add HTTPS, secure secret management and rotation, a reviewed data-retention/deletion process, donor profile controls, durable rate limiting, monitoring, backups, and security testing. Avoid collecting recipient medical/contact information until its access, retention, and sharing rules are defined.
 
-- Donor directory listing requires an explicit consent checkbox at registration. The donor's name, blood group, and city/state are visible to searchers.
-- Phone numbers are returned only when the donor separately opts in to direct phone contact.
-- Registration responses never echo donor form data. Donor email remains private; street address, gender, and last-donation date are not collected by the current form.
-- Donor coordinates are used by the server to sort nearby results and are never returned to searchers. Requester coordinates are sent in a POST body and are not stored by the app.
-- Search results use a strict public-field allowlist. Old records without explicit listing consent are excluded.
+## Tech stack
 
-This is privacy hardening for the current prototype, not a complete security certification. Production use still needs a verified way for donors to review, update, and withdraw their listing, HTTPS, managed secret rotation, database backups/access controls, and an operational deletion process.
+- Frontend: React 18, React Router, Vite, Leaflet, OpenStreetMap tiles
+- Backend: Node.js, Express, Mongoose, MongoDB, JWT, bcryptjs, CORS, dotenv
+- Development tools: concurrently, nodemon, Node.js built-in test runner
 
-## Tech Stack
+## Project layout
 
-### Frontend
-
-- React 18
-- React Router
-- Vite
-- Google Maps JavaScript API
-- Leaflet with OpenStreetMap tiles
-
-### Backend
-
-- Node.js
-- Express
-- MongoDB
-- Mongoose
-- JWT (`jsonwebtoken`)
-- `bcryptjs`
-- `cors`
-- `dotenv`
-
-### Tooling
-
-- `concurrently`
-- `nodemon`
-
-## Project Structure
-
-```text
+~~~text
 blood donation/
 |-- backend/
 |   |-- .env.example
-|   `-- server/
+|   +-- server/
 |       |-- config/
 |       |-- controllers/
 |       |-- middleware/
 |       |-- models/
 |       |-- routes/
-|       `-- utils/
+|       +-- utils/
 |-- frontend/
 |   |-- .env.example
-|   |-- img/
-|   |-- legacy/
+|   |-- legacy/                 # Earlier static pages, retained
 |   |-- src/
 |   |   |-- components/
 |   |   |-- lib/
-|   |   `-- pages/
-|   `-- vite.config.js
+|   |   +-- pages/
+|   +-- vite.config.js
 |-- package.json
-`-- README.md
-```
++-- README.md
+~~~
 
 ## Pages
 
-- `/` - home page with mission, quick search, and coverage map
-- `/donate` - donor registration form
-- `/search` - donor search with optional geolocation and Google Maps results
-- `/about` - project information
-- `/signin` - sign-in form for returning users
+- / — Home page, quick-search entry point, and illustrative coverage map
+- /donate — Donor registration
+- /search — Donor search and contact actions for donors who share their phone
+- /signin — Account registration/sign-in interface
+- /dashboard — Live donor availability summary, donor profile controls, private request inbox, and sent-request history. The example emergency queue is sample data.
+- /about — Project information
 
-## API Endpoints
+## API
+
+The API base path is /api.
 
 ### Health
 
-- `GET /api/health` - returns API status
+- GET /api/health — returns {"status":"ok"}
 
-### Auth
+### Accounts
 
-- `POST /api/auth/register` - create a user account
-- `POST /api/auth/login` - authenticate a user and return a JWT
+- POST /api/auth/register — body: {"name":"...","email":"...","password":"..."}; returns a JWT and public user fields.
+- POST /api/auth/login — body: {"email":"...","password":"..."}; returns a JWT and public user fields.
+- Passwords must be 8–128 characters and are hashed with bcryptjs. JWTs expire after seven days. The frontend stores the token in sessionStorage; the remembered email may be stored in localStorage.
 
 ### Donors
 
-- `POST /api/donors` - register a donor
-- `GET /api/donors/search` - search donors using query parameters:
-  - `state`
-  - `city`
-  - `blood_group`
-  - `distance`
-  - `latitude`
-  - `longitude`
+- POST /api/donors — authenticated donor profile creation. The donor email must match the signed-in account. Requires publicListingConsent: true. sharePhone and acceptRequests are separate opt-ins.
+- GET /api/donors/me — gets the current account's private donor profile.
+- PATCH /api/donors/me — updates the current account's donor details, availability, and consent settings.
+- DELETE /api/donors/me — removes the current account's donor listing and cancels pending incoming requests.
+- GET /api/donors/search — filters by query parameters state, city, blood_group, and distance. Exact coordinates cannot be sent via GET.
+- POST /api/donors/search — accepts the same filters and optional latitude/longitude in the JSON body. If valid coordinates are supplied, the server performs a geospatial search within the requested distance. Phone is returned only on this POST endpoint and only for donors who opted in.
+- POST /api/requests — authenticated requester creates a private request for one opted-in donor. Required data includes recipient name, requested blood group and units, hospital, state/city, needed-by date, urgency, and requester phone.
+- GET /api/requests/mine — lists requests created by the signed-in requester.
+- GET /api/requests/inbox — lists requests sent to the signed-in donor account.
+- PATCH /api/requests/:id/status — requester may cancel a pending request; the selected donor may accept or decline it. Other accounts receive a not-found response.
+- Search distance defaults to 10 km and is validated from 1 to 500 km. Without requester coordinates, matching uses the supplied filters; distance does not calculate proximity on its own.
 
-## Environment Variables
+Example POST search:
 
-Create your local environment files from the provided examples.
+~~~json
+{
+  "state": "Uttarakhand",
+  "city": "Pithoragarh",
+  "blood_group": "B-",
+  "distance": 20
+}
+~~~
 
-### Backend: `backend/.env`
+When using proximity, add numeric latitude and longitude to the body. Do not put coordinates in a URL.
 
-```env
-PORT=3000
-MONGODB_URI=mongodb://127.0.0.1:27017/blood-donation-app
-JWT_SECRET=replace_with_a_strong_secret
-CLIENT_ORIGIN=http://127.0.0.1:5173
-```
+Current in-memory rate limits: account endpoints share a limit of 10 requests per minute per IP; each donor search route allows 60 requests per minute per IP; donor registration allows 5 requests per hour per IP; request creation allows 10 requests per hour per IP. These are basic development safeguards.
 
-### Frontend: `frontend/.env`
-
-```env
-VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
-VITE_API_BASE_URL=http://localhost:3000/api
-```
-
-### Notes
-
-- `VITE_GOOGLE_MAPS_API_KEY` is optional. Without it, the donor search page still works, but the live Google Map is replaced with a helpful placeholder.
-- If your frontend runs on a different port, update `CLIENT_ORIGIN` to match it.
-- Make sure `VITE_API_BASE_URL` points to the running backend API.
-
-## Getting Started
+## Setup
 
 ### Prerequisites
 
-- Node.js 18 or later
-- npm
-- MongoDB running locally or a reachable MongoDB connection string
+- Node.js 18 or later and npm
+- MongoDB locally, or a reachable MongoDB Atlas cluster
 
-### 1. Install dependencies
+### Install
 
-```bash
+From the repository's blood donation directory:
+
+~~~bash
 npm install
-```
+~~~
 
-### 2. Configure environment files
+### Configure environment
 
-Create:
+Copy the examples to local environment files:
 
-- `backend/.env` from `backend/.env.example`
-- `frontend/.env` from `frontend/.env.example`
+- backend/.env.example → backend/.env
+- frontend/.env.example → frontend/.env
 
-### 3. Start the development servers
+Set backend values:
 
-```bash
+~~~env
+PORT=3000
+MONGODB_URI=mongodb://127.0.0.1:27017/blood-donation-app
+JWT_SECRET=replace_with_a_long_random_secret
+CLIENT_ORIGIN=http://localhost:5173
+~~~
+
+For Atlas, use the cluster connection string as MONGODB_URI, with a database user limited to the app database and the required network access configured. URL-encode reserved characters in the username or password. Never commit or paste real credentials into source files, screenshots, or chat.
+
+Set frontend values as needed:
+
+~~~env
+VITE_API_BASE_URL=http://localhost:3000/api
+VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
+~~~
+
+The current app uses the API base URL for backend calls. The optional Maps key is for the Google map component, which is not currently wired into the search page. The home coverage map uses Leaflet/OpenStreetMap sample data.
+
+Keep .env files private. If Vite selects another port because 5173 is busy, update backend CLIENT_ORIGIN to the exact frontend origin and restart the backend.
+
+### Run locally
+
+From the blood donation directory:
+
+~~~bash
 npm run dev
-```
+~~~
 
-This starts:
+This starts the backend and frontend together. The API normally listens at http://localhost:3000; Vite normally starts at http://localhost:5173 and may choose another available port. Open the exact Local URL printed by Vite.
 
-- the Express API at `http://localhost:3000`
-- the Vite frontend at `http://127.0.0.1:5173` in a typical local setup
+To run services separately:
 
-### 4. Open the app
+~~~bash
+npm run server:dev
+npm run client:dev
+~~~
 
-Visit the frontend URL shown by Vite in your terminal, usually:
+### Build and preview
 
-```text
-http://127.0.0.1:5173
-```
+~~~bash
+npm run build
+npm run preview
+~~~
 
-## Available Scripts
+The production frontend build is written to frontend/dist.
 
-From the project root:
+## Scripts
 
-- `npm run dev` - run frontend and backend together in development mode
-- `npm run client:dev` - run only the Vite frontend
-- `npm run server:dev` - run only the backend with nodemon
-- `npm run server` - run the backend with Node.js
-- `npm run build` - build the frontend into `frontend/dist`
-- `npm run preview` - preview the built frontend
-
-## Sample Request Flow
-
-### Register a donor
-
-1. Open `/donate`
-2. Fill in donor information
-3. Optionally capture current location
-4. Submit the form
-5. Backend stores donor data, including map coordinates when available
-
-### Search for donors
-
-1. Open `/search`
-2. Choose a state, city, blood group, and distance
-3. Optionally use your current location
-4. View matching donors
-5. If coordinates are available, the closest donor can be highlighted on the map
-
-## Development Notes
-
-- The homepage coverage section uses local mock donor data to provide an interactive experience out of the box.
-- The search page falls back to mock donor filtering if the backend request fails, which is useful during UI development.
-- The sign-in and donor registration pages are wired to backend endpoints, but the UI also shows friendly fallback messages if the backend is not reachable.
-- `frontend/legacy/` contains older static pages kept alongside the current React implementation.
-
-## Deployment Notes
-
-- Build the frontend with `npm run build`
-- Serve `frontend/dist` using your preferred static hosting setup
-- Run the Express backend separately with environment variables configured
-- Use a production-grade MongoDB instance and a strong `JWT_SECRET`
-- Restrict Google Maps API referrers and enable billing if you use the Maps integration in production
-
-## Future Improvements
-
-- Add automated tests for frontend and backend flows
-- Add donor profile management and availability updates
-- Protect authenticated routes on the frontend
-- Add pagination, filtering improvements, and admin tools
-- Add Docker support and deployment configuration
+- npm run dev — run backend with nodemon and the Vite frontend
+- npm run server:dev — run backend with nodemon
+- npm run client:dev — run Vite only
+- npm run server — run backend with Node
+- npm run build — build the frontend
+- npm run preview — preview the production frontend build
+- npm test — run backend tests with Node's built-in test runner
 
 ## License
 
-This project currently does not define a license. Add one if you plan to publish or distribute it.
+No license is currently specified. Add a license before redistributing the project.

@@ -2,6 +2,12 @@ import mongoose from "mongoose";
 
 const donorSchema = new mongoose.Schema(
   {
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      unique: true,
+      sparse: true,
+    },
     name: {
       type: String,
       required: true,
@@ -62,6 +68,11 @@ const donorSchema = new mongoose.Schema(
       default: false,
     },
     sharePhone: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    acceptRequests: {
       type: Boolean,
       required: true,
       default: false,

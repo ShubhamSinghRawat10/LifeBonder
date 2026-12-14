@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 
 export default function SignInPage() {
+  const [mode, setMode] = useState("signin");
   const [form, setForm] = useState({
+    name: "",
     email: localStorage.getItem("userEmail") || "",
     password: "",
     remember: Boolean(localStorage.getItem("userEmail")),
@@ -26,10 +28,9 @@ export default function SignInPage() {
     setMessage({ type: "", text: "" });
 
     try {
-      const result = await api.signIn({
-        email: form.email,
-        password: form.password,
-      });
+      const result = mode === "register"
+        ? await api.registerAccount({ name: form.name, email: form.email, password: form.password })
+        : await api.signIn({ email: form.email, password: form.password });
 
       if (form.remember) {
         localStorage.setItem("userEmail", form.email);
@@ -39,10 +40,11 @@ export default function SignInPage() {
 
       if (result?.token) {
         sessionStorage.setItem("authToken", result.token);
+        sessionStorage.setItem("authUser", JSON.stringify(result.user));
       }
 
-      setMessage({ type: "success", text: "Signed in successfully." });
-      setTimeout(() => navigate("/"), 1000);
+      setMessage({ type: "success", text: mode === "register" ? "Account created. You can now register as a donor." : "Signed in successfully." });
+      setTimeout(() => navigate(mode === "register" ? "/donate" : "/dashboard"), 700);
     } catch (error) {
       setMessage({
         type: "error",
@@ -59,7 +61,7 @@ export default function SignInPage() {
         <div className="auth-layout">
           <div className="auth-panel">
             <p className="eyebrow">Account access</p>
-            <h1>Welcome back.</h1>
+            <h1>{mode === "register" ? "Create your account." : "Welcome back."}</h1>
             <p>
               Sign in to manage donor activity, update your profile, and keep your
               availability current for local searches.
@@ -67,7 +69,17 @@ export default function SignInPage() {
           </div>
 
           <div className="page-card auth-card">
+            <div className="auth-mode-switch" role="group" aria-label="Account action">
+              <button type="button" className={`btn ${mode === "signin" ? "btn-primary" : "btn-secondary"}`} onClick={() => setMode("signin")}>Sign In</button>
+              <button type="button" className={`btn ${mode === "register" ? "btn-primary" : "btn-secondary"}`} onClick={() => setMode("register")}>Create Account</button>
+            </div>
             <form className="stacked-form" onSubmit={handleSubmit}>
+              {mode === "register" ? (
+                <label>
+                  Full name
+                  <input name="name" value={form.name} onChange={updateField} autoComplete="name" required />
+                </label>
+              ) : null}
               <label>
                 Email
                 <input
@@ -87,6 +99,8 @@ export default function SignInPage() {
                   value={form.password}
                   onChange={updateField}
                   required
+                  minLength={mode === "register" ? 8 : undefined}
+                  autoComplete={mode === "register" ? "new-password" : "current-password"}
                 />
               </label>
 
@@ -105,7 +119,7 @@ export default function SignInPage() {
               ) : null}
 
               <button className="btn btn-primary wide" disabled={loading}>
-                {loading ? "Signing in..." : "Sign In"}
+                {loading ? (mode === "register" ? "Creating account..." : "Signing in...") : (mode === "register" ? "Create Account" : "Sign In")}
               </button>
             </form>
           </div>

@@ -138,6 +138,158 @@ function EmergencyCard({ emergency, availableDonors }) {
   );
 }
 
+function RecentDonors({ donors, isLoading, dataSource }) {
+  if (isLoading) return <p className="dashboard-empty">Loading the live donor directory…</p>;
+  if (dataSource === "unavailable") return <p className="dashboard-empty">The donor directory could not be reached. Please refresh or try <Link to="/search">donor search</Link>.</p>;
+  if (!donors.length) return <p className="dashboard-empty">No donors are currently listed. <Link to="/donate">Be the first to register.</Link></p>;
+
+  return (
+    <div className="recent-donor-list">
+      {donors.slice(0, 5).map((donor) => (
+        <article className="recent-donor" key={donor.id}>
+          <span className="recent-donor-avatar" aria-hidden="true">{donor.name.charAt(0).toUpperCase()}</span>
+          <div className="recent-donor-info"><strong>{donor.name}</strong><span>{donor.city}, {donor.state}</span></div>
+          <span className="recent-donor-blood">{donor.bloodGroup}</span>
+        </article>
+      ))}
+      {donors.length > 5 ? <Link className="recent-donor-more" to="/search">View all {donors.length} donors <span aria-hidden="true">→</span></Link> : null}
+    </div>
+  );
+}
+
+function AccountWorkspace() {
+  const signedIn = Boolean(sessionStorage.getItem("authToken"));
+  const [profile, setProfile] = useState(null);
+  const [incoming, setIncoming] = useState([]);
+  const [outgoing, setOutgoing] = useState([]);
+  const [profileForm, setProfileForm] = useState({ name: "", phone: "", age: "", blood_group: "", city: "", state: "", isAvailable: true, sharePhone: false, acceptRequests: false });
+  const [message, setMessage] = useState("");
+
+  async function refresh() {
+    if (!signedIn) return;
+    const [myRequests] = await Promise.all([api.listMyRequests()]);
+    setOutgoing(myRequests);
+    try {
+      const donorProfile = await api.getMyDonorProfile();
+      setProfile(donorProfile);
+      setProfileForm({
+        name: donorProfile.name || "",
+        phone: donorProfile.phone || "",
+        age: String(donorProfile.age || ""),
+        blood_group: donorProfile.blood_group || "",
+        city: donorProfile.city || "",
+        state: donorProfile.state || "",
+        isAvailable: donorProfile.isAvailable,
+        sharePhone: donorProfile.sharePhone,
+        acceptRequests: donorProfile.acceptRequests,
+      });
+      setIncoming(await api.listRequestInbox());
+    } catch (error) {
+      if (/No donor profile/i.test(error.message)) {
+        setProfile(null);
+        setIncoming([]);
+      } else {
+        setMessage(error.message || "Could not load account data.");
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    let active = true;
+    const load = () => {
+      if (active) refresh().catch((error) => setMessage(error.message || "Could not refresh requests."));
+    };
+    load();
+    const timer = window.setInterval(load, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [signedIn]);
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setMessage("");
+    try {
+      await api.updateMyDonorProfile(profileForm);
+      setMessage("Donor profile saved.");
+      await refresh();
+    } catch (error) {
+      setMessage(error.message || "Could not save your profile.");
+    }
+  }
+
+  async function changeRequestStatus(id, status) {
+    try {
+      await api.updateBloodRequest(id, status);
+      await refresh();
+    } catch (error) {
+      setMessage(error.message || "Could not update request.");
+    }
+  }
+
+  async function deleteProfile() {
+    if (!window.confirm("Delete your donor listing? You will stop receiving new requests.")) return;
+    try {
+      await api.deleteMyDonorProfile();
+      setProfile(null);
+      setIncoming([]);
+      setMessage("Donor listing deleted.");
+    } catch (error) {
+      setMessage(error.message || "Could not delete your listing.");
+    }
+  }
+
+  if (!signedIn) {
+    return <section className="analytics-panel account-workspace"><p className="eyebrow">Your account</p><h2>Sign in to manage donor activity</h2><Link className="btn btn-primary" to="/signin">Sign in or create account</Link></section>;
+  }
+
+  return (
+    <section className="account-workspace">
+      <div className="analytics-panel account-profile-panel">
+        <div className="panel-head"><div><p className="eyebrow">Donor controls</p><h2>My donor profile</h2></div><div className="account-actions"><span>{profile ? (profile.isAvailable ? "Available" : "Not available") : "No listing"}</span><button className="btn btn-secondary" type="button" onClick={() => { sessionStorage.removeItem("authToken"); sessionStorage.removeItem("authUser"); window.location.assign("/signin"); }}>Sign Out</button></div></div>
+        {message ? <p className="form-message" role="status">{message}</p> : null}
+        {profile ? (
+          <form className="account-profile-form" onSubmit={saveProfile}>
+            <p>Account email: {profile.email}</p>
+            <label>Full name<input value={profileForm.name} onChange={(event) => setProfileForm({ ...profileForm, name: event.target.value })} required /></label>
+            <label>Age<input type="number" min="18" max="65" value={profileForm.age} onChange={(event) => setProfileForm({ ...profileForm, age: event.target.value })} required /></label>
+            <label>Blood group<select value={profileForm.blood_group} onChange={(event) => setProfileForm({ ...profileForm, blood_group: event.target.value })} required>{bloodGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label>
+            <label>Phone number<input type="tel" value={profileForm.phone} onChange={(event) => setProfileForm({ ...profileForm, phone: event.target.value })} /></label>
+            <label>State<input value={profileForm.state} onChange={(event) => setProfileForm({ ...profileForm, state: event.target.value })} required /></label>
+            <label>City<input value={profileForm.city} onChange={(event) => setProfileForm({ ...profileForm, city: event.target.value })} required /></label>
+            <label className="check-row"><input type="checkbox" checked={profileForm.isAvailable} onChange={(event) => setProfileForm({ ...profileForm, isAvailable: event.target.checked })} /><span>Show me as available in donor searches</span></label>
+            <label className="check-row"><input type="checkbox" checked={profileForm.sharePhone} onChange={(event) => setProfileForm({ ...profileForm, sharePhone: event.target.checked })} /><span>Share my phone with searchers who submit a search</span></label>
+            <label className="check-row"><input type="checkbox" checked={profileForm.acceptRequests} onChange={(event) => setProfileForm({ ...profileForm, acceptRequests: event.target.checked })} /><span>Receive private requests in my account inbox</span></label>
+            <div className="account-actions"><button className="btn btn-primary" type="submit">Save Profile</button><button className="btn btn-secondary" type="button" onClick={deleteProfile}>Delete Listing</button></div>
+          </form>
+        ) : <p>No donor profile is connected to this account yet. <Link to="/donate">Register as a donor</Link> to receive private blood requests.</p>}
+      </div>
+
+      <div className="account-request-columns">
+        <section className="analytics-panel">
+          <div className="panel-head"><div><p className="eyebrow">Private inbox · refreshes every 30 seconds</p><h2>Requests for me</h2></div><span>{incoming.filter((item) => item.status === "pending").length} pending</span></div>
+          {incoming.length ? incoming.map((item) => <article className="private-request-card" key={item.id}>
+            <strong>{item.recipientName} · {item.bloodGroup} · {item.units} unit(s)</strong>
+            <p>{item.hospital}, {item.city}, {item.state} · Needed by {new Date(item.neededBy).toLocaleString()}</p>
+            <p>From {item.requesterName} · <a href={`tel:${item.requesterPhone}`}>{item.requesterPhone}</a> · {item.urgency}</p>
+            <span className="request-status">{item.status}</span>
+            {item.status === "pending" ? <div className="account-actions"><button className="btn btn-primary" onClick={() => changeRequestStatus(item.id, "accepted")}>Accept</button><button className="btn btn-secondary" onClick={() => changeRequestStatus(item.id, "declined")}>Decline</button></div> : null}
+          </article>) : <p>No incoming requests.</p>}
+        </section>
+        <section className="analytics-panel">
+          <div className="panel-head"><div><p className="eyebrow">Private request history</p><h2>Requests I sent</h2></div><span>{outgoing.length} total</span></div>
+          {outgoing.length ? outgoing.map((item) => <article className="private-request-card" key={item.id}>
+            <strong>{item.recipientName} · {item.bloodGroup} · {item.units} unit(s)</strong>
+            <p>Sent to {item.donorName}</p>
+            <p>{item.hospital}, {item.city}, {item.state}</p>
+            <span className="request-status">{item.status}</span>
+            {item.status === "pending" ? <button className="btn btn-secondary" onClick={() => changeRequestStatus(item.id, "cancelled")}>Cancel Request</button> : null}
+          </article>) : <p>No sent requests yet.</p>}
+        </section>
+      </div>
+    </section>
+  );
+}
+
 export default function DashboardPage() {
   const [donors, setDonors] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -271,15 +423,15 @@ export default function DashboardPage() {
             tone="blue"
           />
           <MetricCard
-            label="Active emergencies"
+            label="Example cases"
             value={activeEmergencies.length}
             detail={`${dashboard.criticalCases} critical cases`}
             tone="amber"
           />
           <MetricCard
-            label="Open units"
+            label="Units in sample queue"
             value={dashboard.urgentUnits}
-            detail="Still needed by hospitals"
+            detail="Illustrative emergency data"
             tone="green"
           />
         </div>
@@ -308,6 +460,14 @@ export default function DashboardPage() {
           </section>
         </div>
 
+        <section className="analytics-panel directory-panel">
+          <div className="panel-head">
+            <div><p className="eyebrow">Community directory</p><h2>Available in the network</h2></div>
+            <Link className="panel-link" to="/search">Find a donor <span aria-hidden="true">→</span></Link>
+          </div>
+          <RecentDonors donors={availableDonors} isLoading={isLoading} dataSource={dataSource} />
+        </section>
+
         <section className="analytics-panel emergencies-panel">
           <div className="panel-head">
             <div>
@@ -327,6 +487,11 @@ export default function DashboardPage() {
             ))}
           </div>
         </section>
+
+        <details className="account-drawer">
+          <summary><span><strong>Your account &amp; requests</strong><small>Manage donor profile, private inbox, and sent requests</small></span><span className="account-drawer-toggle" aria-hidden="true">＋</span></summary>
+          <AccountWorkspace />
+        </details>
       </div>
     </section>
   );

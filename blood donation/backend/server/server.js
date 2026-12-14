@@ -6,6 +6,7 @@ import { fileURLToPath } from "url";
 import { connectDatabase } from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import donorRoutes from "./routes/donorRoutes.js";
+import bloodRequestRoutes from "./routes/bloodRequestRoutes.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,6 +47,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/donors", donorRoutes);
+app.use("/api/requests", bloodRequestRoutes);
 
 app.use((_req, res) => res.status(404).json({ message: "API route not found." }));
 

@@ -23,15 +23,23 @@ const record = {
 test("public donor results exclude private identity, contact, health, and location fields by default", () => {
   const result = toPublicDonor(record);
   assert.deepEqual(result, {
+    id: "donor-123",
     name: "Donor Name",
     blood_group: "O+",
     state: "Delhi",
     city: "New Delhi",
     isAvailable: true,
+    acceptsRequests: false,
   });
-  for (const key of ["id", "_id", "email", "address", "age", "gender", "last_donation", "location", "latitude", "longitude", "passwordHash", "phone"]) {
+  for (const key of ["_id", "owner", "email", "address", "age", "gender", "last_donation", "location", "latitude", "longitude", "passwordHash", "phone"]) {
     assert.equal(Object.hasOwn(result, key), false, `${key} must not be public`);
   }
+});
+
+test("public results expose request availability without exposing donor ownership", () => {
+  const result = toPublicDonor({ ...record, owner: "private-user-id", acceptRequests: true });
+  assert.equal(result.acceptsRequests, true);
+  assert.equal(Object.hasOwn(result, "owner"), false);
 });
 
 test("phone is included only when the donor explicitly opted in", () => {

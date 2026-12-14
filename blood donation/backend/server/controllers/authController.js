@@ -3,13 +3,20 @@ import { User } from "../models/User.js";
 import { signToken } from "../utils/jwt.js";
 
 export async function registerUser(req, res) {
-  const { name, email, password } = req.body;
+  const { name, email, password } = req.body || {};
 
-  if (!name || !email || !password) {
+  if (typeof name !== "string" || typeof email !== "string" || typeof password !== "string" || !name.trim() || !email.trim() || !password) {
     return res.status(400).json({ message: "Name, email, and password are required." });
   }
+  const normalizedEmail = email.trim().toLowerCase();
+  if (name.trim().length > 100 || normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return res.status(400).json({ message: "Enter a valid name and email address." });
+  }
+  if (String(password).length < 8 || String(password).length > 128) {
+    return res.status(400).json({ message: "Password must be between 8 and 128 characters." });
+  }
 
-  const existingUser = await User.findOne({ email: email.toLowerCase() });
+  const existingUser = await User.findOne({ email: normalizedEmail });
   if (existingUser) {
     return res.status(409).json({ message: "User already exists." });
   }
@@ -17,7 +24,7 @@ export async function registerUser(req, res) {
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await User.create({
     name,
-    email: email.toLowerCase(),
+    email: normalizedEmail,
     passwordHash,
   });
 
@@ -26,13 +33,13 @@ export async function registerUser(req, res) {
 }
 
 export async function loginUser(req, res) {
-  const { email, password } = req.body;
+  const { email, password } = req.body || {};
 
-  if (!email || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
     return res.status(400).json({ message: "Email and password are required." });
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() });
+  const user = await User.findOne({ email: email.trim().toLowerCase() });
   if (!user) {
     return res.status(401).json({ message: "Invalid email or password." });
   }

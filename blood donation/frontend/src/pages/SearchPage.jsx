@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { bloodGroups, statesAndCities } from "../data";
 
@@ -28,10 +29,28 @@ export default function SearchPage() {
   const [searchError, setSearchError] = useState("");
   const [contactDonor, setContactDonor] = useState(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
+  const [requestDonor, setRequestDonor] = useState(null);
+  const [requestForm, setRequestForm] = useState({
+    recipientName: "",
+    bloodGroup: "",
+    units: "1",
+    hospital: "",
+    state: "",
+    city: "",
+    neededBy: "",
+    urgency: "Urgent",
+    requesterPhone: "",
+  });
+  const [requestMessage, setRequestMessage] = useState({ type: "", text: "" });
+  const [requestSubmitting, setRequestSubmitting] = useState(false);
 
   const cities = useMemo(
     () => statesAndCities[filters.state] || [],
     [filters.state]
+  );
+  const requestCities = useMemo(
+    () => statesAndCities[requestForm.state] || [],
+    [requestForm.state]
   );
 
   function updateFilter(event) {
@@ -104,6 +123,24 @@ export default function SearchPage() {
       setCopiedPhone(true);
     } catch {
       setCopiedPhone(false);
+    }
+  }
+
+  async function submitBloodRequest(event) {
+    event.preventDefault();
+    setRequestMessage({ type: "", text: "" });
+    setRequestSubmitting(true);
+    try {
+      await api.createBloodRequest({
+        ...requestForm,
+        units: Number(requestForm.units),
+        donorId: requestDonor.id,
+      });
+      setRequestMessage({ type: "success", text: "Request sent privately to the selected donor." });
+    } catch (error) {
+      setRequestMessage({ type: "error", text: error.message || "Could not send the request." });
+    } finally {
+      setRequestSubmitting(false);
     }
   }
 
@@ -206,7 +243,7 @@ export default function SearchPage() {
                     <p className="eyebrow">Privacy-first matching</p>
                     <h2>Nearby donor matches</h2>
                   </div>
-                  <div className="nearest-chip">Sorted by proximity. Exact donor locations are kept private.</div>
+                  <div className="nearest-chip">{userLocation ? "Sorted by distance from your shared location. Donor coordinates stay private." : "Showing matches for the selected city. Share your location to sort by distance."}</div>
                 </div>
                 <p className="helper-text">For privacy, individual map pins and precise locations are not displayed. When you share your location, the server uses it to sort matches by distance and does not save it. Results show city only.</p>
               </div>
@@ -239,6 +276,18 @@ export default function SearchPage() {
                     >
                       Contact Donor
                     </button> : <p className="helper-text">This donor chose not to share a phone number.</p>}
+                    {donor.acceptsRequests ? (
+                      <button
+                        className="btn btn-primary donor-request-button"
+                        type="button"
+                        onClick={() => {
+                          setRequestMessage({ type: "", text: "" });
+                          setRequestDonor(donor);
+                        }}
+                      >
+                        Request Blood
+                      </button>
+                    ) : null}
                   </article>
                   );
                 })}
@@ -282,6 +331,78 @@ export default function SearchPage() {
                 Close
               </button>
             </div>
+          </section>
+        </div>
+      ) : null}
+      {requestDonor ? (
+        <div className="contact-dialog-backdrop" onClick={() => setRequestDonor(null)}>
+          <section className="contact-dialog request-dialog" role="dialog" aria-modal="true" aria-labelledby="request-dialog-title" onClick={(event) => event.stopPropagation()}>
+            <p className="eyebrow">Private request</p>
+            <h2 id="request-dialog-title">Request blood from {requestDonor.name}</h2>
+            {requestMessage.text ? <div className={`form-message ${requestMessage.type}`} role="status">{requestMessage.text}</div> : null}
+            {requestMessage.type === "success" ? (
+              <button className="btn btn-secondary" type="button" onClick={() => setRequestDonor(null)}>Close</button>
+            ) : !sessionStorage.getItem("authToken") ? (
+              <div className="request-auth-prompt">
+                <p>Sign in or create an account to send a private request. Your recipient and hospital details will only be shared with this selected donor.</p>
+                <Link className="btn btn-primary" to="/signin">Sign in or create account</Link>
+              </div>
+            ) : (
+              <form className="form-grid request-form" onSubmit={submitBloodRequest}>
+                <label>
+                  Recipient name
+                  <input name="recipientName" maxLength="100" value={requestForm.recipientName} onChange={(event) => setRequestForm({ ...requestForm, recipientName: event.target.value })} required />
+                </label>
+                <label>
+                  Blood group needed
+                  <select name="bloodGroup" value={requestForm.bloodGroup} onChange={(event) => setRequestForm({ ...requestForm, bloodGroup: event.target.value })} required>
+                    <option value="">Select blood group</option>
+                    {bloodGroups.map((group) => <option key={group} value={group}>{group}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Units
+                  <input type="number" min="1" max="20" value={requestForm.units} onChange={(event) => setRequestForm({ ...requestForm, units: event.target.value })} required />
+                </label>
+                <label>
+                  Urgency
+                  <select value={requestForm.urgency} onChange={(event) => setRequestForm({ ...requestForm, urgency: event.target.value })}>
+                    <option>Routine</option><option>Urgent</option><option>Critical</option>
+                  </select>
+                </label>
+                <label className="full-span">
+                  Hospital / blood bank
+                  <input maxLength="160" value={requestForm.hospital} onChange={(event) => setRequestForm({ ...requestForm, hospital: event.target.value })} required />
+                </label>
+                <label>
+                  State
+                  <select value={requestForm.state} onChange={(event) => setRequestForm({ ...requestForm, state: event.target.value, city: "" })} required>
+                    <option value="">Select state</option>
+                    {Object.keys(statesAndCities).map((state) => <option key={state} value={state}>{state}</option>)}
+                  </select>
+                </label>
+                <label>
+                  City
+                  <select value={requestForm.city} onChange={(event) => setRequestForm({ ...requestForm, city: event.target.value })} disabled={!requestForm.state} required>
+                    <option value="">Select city</option>
+                    {requestCities.map((city) => <option key={city} value={city}>{city}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Needed by
+                  <input type="datetime-local" value={requestForm.neededBy} onChange={(event) => setRequestForm({ ...requestForm, neededBy: event.target.value })} min={new Date().toISOString().slice(0, 16)} required />
+                </label>
+                <label>
+                  Your contact phone
+                  <input type="tel" maxLength="20" value={requestForm.requesterPhone} onChange={(event) => setRequestForm({ ...requestForm, requesterPhone: event.target.value })} required />
+                </label>
+                <p className="helper-text full-span">Recipient name, hospital, and phone are visible only to you and this selected donor. Do not include diagnosis or other unnecessary medical details.</p>
+                <div className="contact-dialog-actions full-span">
+                  <button className="btn btn-primary" type="submit" disabled={requestSubmitting}>{requestSubmitting ? "Sending…" : "Send Private Request"}</button>
+                  <button className="btn btn-secondary" type="button" onClick={() => setRequestDonor(null)}>Cancel</button>
+                </div>
+              </form>
+            )}
           </section>
         </div>
       ) : null}
